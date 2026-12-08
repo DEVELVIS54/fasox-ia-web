@@ -1,0 +1,70 @@
+import 'package:flutter/foundation.dart';
+
+import '../models/models.dart';
+import '../services/api_client.dart';
+import '../services/services.dart';
+
+enum EtatAuth { verification, deconnecte, connecte }
+
+class AuthProvider extends ChangeNotifier {
+  final _service = AuthService();
+
+  EtatAuth etat = EtatAuth.verification;
+  UserModel? utilisateur;
+  bool enChargement = false;
+
+  AuthProvider() {
+    ApiClient.instance.onSessionExpiree = () {
+      utilisateur = null;
+      etat = EtatAuth.deconnecte;
+      notifyListeners();
+    };
+  }
+
+  Future<void> initialiser() async {
+    // Laisser le temps à l'animation du splash (comme sur le mobile).
+    final splash = Future.delayed(const Duration(milliseconds: 1300));
+    await ApiClient.instance.charger();
+    if (!ApiClient.instance.aDesJetons) {
+      etat = EtatAuth.deconnecte;
+    } else {
+      try {
+        utilisateur = await _service.moi();
+        etat = EtatAuth.connecte;
+      } catch (_) {
+        await _service.deconnexion();
+        etat = EtatAuth.deconnecte;
+      }
+    }
+    await splash;
+    notifyListeners();
+  }
+
+  Future<void> _executer(Future<UserModel> Function() action) async {
+    enChargement = true;
+    notifyListeners();
+    try {
+      utilisateur = await action();
+      etat = EtatAuth.connecte;
+    } finally {
+      enChargement = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> connexion(String email, String mdp) =>
+      _executer(() => _service.connexion(email, mdp));
+
+  Future<void> inscription(String email, String mdp) =>
+      _executer(() => _service.inscription(email, mdp));
+
+  Future<void> changerMotDePasse(String ancien, String nouveau) =>
+      _service.changerMotDePasse(ancien, nouveau);
+
+  Future<void> deconnexion() async {
+    await _service.deconnexion();
+    utilisateur = null;
+    etat = EtatAuth.deconnecte;
+    notifyListeners();
+  }
+}
