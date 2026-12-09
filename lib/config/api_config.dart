@@ -14,6 +14,8 @@ class ApiConfig {
   static const String refresh = '$baseUrl/auth/refresh/';
   static const String me = '$baseUrl/auth/me/';
   static const String changePassword = '$baseUrl/auth/change-password/';
+  static const String renvoyerVerification = '$baseUrl/auth/renvoyer-verification/';
+  static const String motDePasseOublie = '$baseUrl/auth/mot-de-passe-oublie/';
 
   // Conversations
   static const String conversations = '$baseUrl/conversations/';

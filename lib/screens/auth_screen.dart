@@ -21,6 +21,11 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _inscription = false;
   bool _masque = true;
   String? _erreur;
+  /// Email du compte qui vient d'être créé et attend sa confirmation.
+  String? _aConfirmer;
+  /// La connexion a été refusée car l'email n'est pas encore confirmé.
+  bool _nonVerifie = false;
+  String? _info;
 
   @override
   void dispose() {
@@ -31,27 +36,72 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 
   Future<void> _valider() async {
-    setState(() => _erreur = null);
+    setState(() {
+      _erreur = null;
+      _info = null;
+      _nonVerifie = false;
+    });
     if (!_form.currentState!.validate()) return;
     final auth = context.read<AuthProvider>();
+    final email = _email.text.trim();
     try {
       if (_inscription) {
-        await auth.inscription(_email.text.trim(), _mdp.text);
+        await auth.inscription(email, _mdp.text);
+        _mdp.clear();
+        _mdp2.clear();
+        setState(() => _aConfirmer = email);
       } else {
-        await auth.connexion(_email.text.trim(), _mdp.text);
+        await auth.connexion(email, _mdp.text);
       }
     } on ApiException catch (e) {
-      setState(() => _erreur = _inscription || e.statusCode != 400
-          ? e.message
-          : 'Email ou mot de passe incorrect');
+      setState(() {
+        _nonVerifie = e.code == 'email_non_verifie';
+        _erreur = _inscription || e.statusCode != 400
+            ? e.message
+            : 'Email ou mot de passe incorrect';
+      });
+    }
+  }
+
+  Future<void> _renvoyer(String email) async {
+    try {
+      final msg = await context.read<AuthProvider>().renvoyerVerification(email);
+      setState(() {
+        _erreur = null;
+        _info = msg;
+      });
+    } on ApiException catch (e) {
+      setState(() => _erreur = e.message);
     }
   }
 
   void _basculer() => setState(() {
         _inscription = !_inscription;
         _erreur = null;
+        _info = null;
+        _nonVerifie = false;
         _form.currentState?.reset();
       });
+
+  void _retourConnexion() => setState(() {
+        _aConfirmer = null;
+        _inscription = false;
+        _erreur = null;
+        _info = null;
+      });
+
+  Future<void> _motDePasseOublie() async {
+    final envoye = await showDialog<String>(
+      context: context,
+      builder: (_) => DialogueMotDePasseOublie(emailInitial: _email.text.trim()),
+    );
+    if (envoye != null && mounted) {
+      setState(() {
+        _erreur = null;
+        _info = envoye;
+      });
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -74,7 +124,67 @@ class _AuthScreenState extends State<AuthScreen> {
     );
   }
 
+  Widget _messageInfo() => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Icon(Icons.mark_email_read_outlined, color: AppColors.vert, size: 16),
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(_info!,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: AppColors.vert, fontSize: 13)),
+          ),
+        ]),
+      );
+
+  /// Après l'inscription : le compte attend la confirmation de l'email.
+  Widget _panneauConfirmation() {
+    final fx = Fx.of(context);
+    return Column(children: [
+      const Icon(Icons.mark_email_unread_outlined, size: 64, color: AppColors.or),
+      const SizedBox(height: 24),
+      Text('Vérifiez votre boîte mail',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: fx.texte)),
+      const SizedBox(height: 12),
+      Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'Nous avons envoyé un lien d\'activation à '),
+          TextSpan(text: _aConfirmer, style: TextStyle(fontWeight: FontWeight.bold, color: fx.texte)),
+          const TextSpan(text: '. Cliquez dessus, puis revenez vous connecter.'),
+        ]),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
+      ),
+      const SizedBox(height: 8),
+      const Text('Pensez à regarder dans les courriers indésirables.',
+          textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 13)),
+      const SizedBox(height: 32),
+      if (_info != null) _messageInfo(),
+      if (_erreur != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(_erreur!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.rouge, fontSize: 13)),
+        ),
+      SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          onPressed: _retourConnexion,
+          child: const Text("J'AI CONFIRMÉ, ME CONNECTER"),
+        ),
+      ),
+      const SizedBox(height: 12),
+      TextButton(
+        onPressed: () => _renvoyer(_aConfirmer!),
+        child: const Text("Je n'ai rien reçu : renvoyer l'email"),
+      ),
+    ]);
+  }
+
   Widget _formulaire() {
+    if (_aConfirmer != null) return _panneauConfirmation();
     final fx = Fx.of(context);
     final chargement = context.watch<AuthProvider>().enChargement;
     Widget champMdp(TextEditingController c, String label, List<String> hints,
@@ -142,8 +252,16 @@ class _AuthScreenState extends State<AuthScreen> {
               dernier: true,
               validator: (v) =>
                   v != _mdp.text ? 'Les mots de passe ne correspondent pas' : null),
-        ],
-        const SizedBox(height: 24),
+          const SizedBox(height: 24),
+        ] else
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: chargement ? null : _motDePasseOublie,
+              child: const Text('Mot de passe oublié ?'),
+            ),
+          ),
+        if (_info != null) _messageInfo(),
         if (_erreur != null)
           Padding(
             padding: const EdgeInsets.only(bottom: 16),
@@ -156,6 +274,15 @@ class _AuthScreenState extends State<AuthScreen> {
                     style: const TextStyle(color: AppColors.rouge, fontSize: 13)),
               ),
             ]),
+          ),
+        if (_nonVerifie)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: TextButton.icon(
+              onPressed: () => _renvoyer(_email.text.trim()),
+              icon: const Icon(Icons.forward_to_inbox_outlined, size: 18),
+              label: const Text("Renvoyer l'email de confirmation"),
+            ),
           ),
         SizedBox(
           width: double.infinity,
@@ -236,6 +363,89 @@ class _PanneauNoir extends StatelessWidget {
           ]),
         ]),
       ]),
+    );
+  }
+}
+
+
+/// Demande d'un lien de réinitialisation : l'API répond pareil que l'adresse existe ou non.
+class DialogueMotDePasseOublie extends StatefulWidget {
+  final String emailInitial;
+  const DialogueMotDePasseOublie({super.key, this.emailInitial = ''});
+  @override
+  State<DialogueMotDePasseOublie> createState() => _DialogueMotDePasseOublieState();
+}
+
+class _DialogueMotDePasseOublieState extends State<DialogueMotDePasseOublie> {
+  final _form = GlobalKey<FormState>();
+  late final _email = TextEditingController(text: widget.emailInitial);
+  bool _envoi = false;
+  String? _erreur;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    super.dispose();
+  }
+
+  Future<void> _envoyer() async {
+    if (!_form.currentState!.validate()) return;
+    setState(() {
+      _envoi = true;
+      _erreur = null;
+    });
+    try {
+      final msg = await context.read<AuthProvider>().motDePasseOublie(_email.text.trim());
+      if (mounted) Navigator.pop(context, msg);
+    } on ApiException catch (e) {
+      setState(() => _erreur = e.message);
+    } finally {
+      if (mounted) setState(() => _envoi = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fx = Fx.of(context);
+    return AlertDialog(
+      title: Text('Mot de passe oublié',
+          style: TextStyle(color: fx.texte, fontSize: 18, fontWeight: FontWeight.bold)),
+      content: SizedBox(
+        width: 380,
+        child: Form(
+          key: _form,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Saisissez votre adresse : vous recevrez un lien pour choisir un nouveau mot de passe.',
+                style: TextStyle(color: fx.texteDoux, fontSize: 14, height: 1.5)),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _email,
+              autofocus: true,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                  labelText: 'Adresse e-mail', prefixIcon: Icon(Icons.email_outlined)),
+              onFieldSubmitted: (_) => _envoyer(),
+              validator: (v) => RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(v?.trim() ?? '')
+                  ? null
+                  : 'Adresse e-mail invalide',
+            ),
+            if (_erreur != null) ...[
+              const SizedBox(height: 12),
+              BandeauErreur(_erreur!),
+            ],
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Annuler', style: TextStyle(color: fx.texte.withValues(alpha: .5)))),
+        ElevatedButton(
+          onPressed: _envoi ? null : _envoyer,
+          style: ElevatedButton.styleFrom(minimumSize: const Size(0, 44)),
+          child: const Text('ENVOYER LE LIEN'),
+        ),
+      ],
     );
   }
 }

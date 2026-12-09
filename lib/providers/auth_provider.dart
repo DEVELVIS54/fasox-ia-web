@@ -55,8 +55,23 @@ class AuthProvider extends ChangeNotifier {
   Future<void> connexion(String email, String mdp) =>
       _executer(() => _service.connexion(email, mdp));
 
-  Future<void> inscription(String email, String mdp) =>
-      _executer(() => _service.inscription(email, mdp));
+  /// Inscription : le compte est créé mais reste à activer par email (pas de connexion).
+  Future<void> inscription(String email, String mdp) async {
+    enChargement = true;
+    notifyListeners();
+    try {
+      await _service.inscription(email, mdp);
+    } finally {
+      enChargement = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String> renvoyerVerification(String email) =>
+      _service.renvoyerVerification(email);
+
+  Future<String> motDePasseOublie(String email) =>
+      _service.motDePasseOublie(email);
 
   Future<void> changerMotDePasse(String ancien, String nouveau) =>
       _service.changerMotDePasse(ancien, nouveau);

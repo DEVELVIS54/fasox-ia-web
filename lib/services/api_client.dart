@@ -10,7 +10,9 @@ import '../config/api_config.dart';
 class ApiException implements Exception {
   final String message;
   final int? statusCode;
-  ApiException(this.message, [this.statusCode]);
+  /// Code renvoyé par l'API, par ex. « email_non_verifie ».
+  final String? code;
+  ApiException(this.message, [this.statusCode, this.code]);
   @override
   String toString() => message;
 }
@@ -116,7 +118,8 @@ class ApiClient {
     final texte = utf8.decode(r.bodyBytes);
     final data = texte.isEmpty ? null : _decoder(texte);
     if (r.statusCode >= 200 && r.statusCode < 300) return data;
-    throw ApiException(messageErreur(data, r.statusCode), r.statusCode);
+    throw ApiException(messageErreur(data, r.statusCode), r.statusCode,
+        data is Map ? data['code']?.toString() : null);
   }
 
   dynamic _decoder(String t) {
@@ -134,6 +137,7 @@ class ApiClient {
     }
     if (data is Map) {
       if (data['erreur'] != null) return data['erreur'].toString();
+      if (data['detail'] is String) return data['detail'] as String;
       if (data['detail'] != null) return data['detail'].toString();
       final msgs = <String>[];
       data.forEach((k, v) {
