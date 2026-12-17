@@ -85,12 +85,15 @@ class _ChatViewState extends State<ChatView> {
           itemBuilder: (_, i) => Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: _largeur),
-              child: chat.messages[i].estUtilisateur
-                  ? _BulleUtilisateur(chat.messages[i])
-                  : _BulleIA(
-                      message: chat.messages[i],
-                      enCours: chat.enTrainDeRepondre && i == chat.messages.length - 1,
-                    ),
+              child: SizedBox(
+                width: double.infinity,
+                child: chat.messages[i].estUtilisateur
+                    ? _BulleUtilisateur(chat.messages[i])
+                    : _BulleIA(
+                        message: chat.messages[i],
+                        enCours: chat.enTrainDeRepondre && i == chat.messages.length - 1,
+                      ),
+              ),
             ),
           ),
         ),
