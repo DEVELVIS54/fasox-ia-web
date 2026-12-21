@@ -128,7 +128,13 @@ class TexteJuridique extends StatelessWidget {
     return MarkdownBody(
       data: texte,
       onTapLink: (_, href, _) {
-        if (href != null) launchUrl(Uri.parse(href));
+        // Le texte vient de l'IA, qui peut être manipulée (injection de prompt) : on
+        // n'ouvre que les liens web et mail. Un lien « javascript: » ou « data: »
+        // pourrait sinon exécuter du code dans la page.
+        final uri = href == null ? null : Uri.tryParse(href);
+        if (uri != null && const ['http', 'https', 'mailto'].contains(uri.scheme)) {
+          launchUrl(uri);
+        }
       },
       styleSheet: MarkdownStyleSheet(
         p: p,
