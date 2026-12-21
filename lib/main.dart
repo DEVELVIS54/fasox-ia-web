@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:http/http.dart' as http;
 import 'package:provider/provider.dart';
 
+import 'config/api_config.dart';
 import 'config/theme.dart';
 import 'providers/auth_provider.dart';
 import 'providers/chat_provider.dart';
@@ -12,6 +14,7 @@ import 'screens/home_shell.dart';
 import 'screens/splash.dart';
 
 void main() {
+  _reveillerServeur();
   runApp(
     MultiProvider(
       providers: [
@@ -23,6 +26,17 @@ void main() {
       child: const FasoXApp(),
     ),
   );
+}
+
+/// Le serveur gratuit s'endort après 15 min sans visite et met 30 à 60 s à se
+/// réveiller. On le réveille dès l'ouverture du site, sans attendre la réponse :
+/// il est prêt pendant que l'utilisateur se connecte ou tape sa question.
+void _reveillerServeur() {
+  final racine = ApiConfig.baseUrl.replaceFirst(RegExp(r'/api/?$'), '');
+  http
+      .get(Uri.parse('$racine/reveil/'))
+      .timeout(const Duration(seconds: 90))
+      .then((_) {}, onError: (_) {});
 }
 
 class FasoXApp extends StatelessWidget {
