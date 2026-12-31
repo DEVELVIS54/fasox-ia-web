@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/link.dart';
 
 import '../config/theme.dart';
 import '../providers/auth_provider.dart';
@@ -115,7 +116,11 @@ class _AuthScreenState extends State<AuthScreen> {
               padding: const EdgeInsets.all(24),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 380),
-                child: AutofillGroup(child: _formulaire()),
+                child: Column(children: [
+                  AutofillGroup(child: _formulaire()),
+                  const SizedBox(height: 24),
+                  const _Auteur(),
+                ]),
               ),
             ),
           ),
@@ -308,6 +313,22 @@ class _AuthScreenState extends State<AuthScreen> {
       ]),
     );
   }
+}
+
+/// Signature du développeur, avec un vrai lien vers son portfolio.
+class _Auteur extends StatelessWidget {
+  const _Auteur();
+
+  @override
+  Widget build(BuildContext context) => Link(
+        uri: Uri.parse('https://develvis54.github.io/portfolio_final/'),
+        target: LinkTarget.blank,
+        builder: (_, ouvrir) => TextButton(
+          onPressed: ouvrir,
+          style: TextButton.styleFrom(foregroundColor: Colors.grey),
+          child: const Text('Réalisé par Elvis Sebgo', style: TextStyle(fontSize: 13)),
+        ),
+      );
 }
 
 /// Panneau gauche sur grand écran : l'univers du splash mobile.
