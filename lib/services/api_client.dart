@@ -24,6 +24,9 @@ class ApiClient {
 
   static const _kAccess = 'fasox_access';
   static const _kRefresh = 'fasox_refresh';
+  /// Jeton « appareil reconnu » (30 jours) : évite le code email à chaque connexion.
+  /// Gardé après la déconnexion, comme un navigateur « de confiance ».
+  static const _kAppareil = 'fasox_appareil';
 
   final http.Client _http = http.Client();
   String? _access;
@@ -47,6 +50,18 @@ class ApiClient {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_kAccess, access);
     if (refresh != null) await prefs.setString(_kRefresh, refresh);
+  }
+
+  Future<String?> lireAppareil() async =>
+      (await SharedPreferences.getInstance()).getString(_kAppareil);
+
+  Future<void> sauverAppareil(String? jeton) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (jeton == null) {
+      await prefs.remove(_kAppareil);
+    } else {
+      await prefs.setString(_kAppareil, jeton);
+    }
   }
 
   Future<void> effacerJetons() async {

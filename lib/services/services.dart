@@ -6,6 +6,14 @@ import 'api_client.dart';
 
 final _api = ApiClient.instance;
 
+/// Connexion en attente du code envoyé par email (double authentification).
+class DefiConnexion {
+  final String defi;
+  final String email;
+  final String message;
+  const DefiConnexion(this.defi, this.email, this.message);
+}
+
 class AuthService {
   /// Crée le compte. L'API ne connecte pas : elle envoie un lien d'activation par email.
   Future<void> inscription(String email, String password) => _api.requete(
@@ -24,11 +32,31 @@ class AuthService {
     return d['message'];
   }
 
-  Future<UserModel> connexion(String email, String password) async {
+  /// Renvoie null si la connexion est faite, ou le défi si un code a été envoyé par email.
+  Future<DefiConnexion?> connexion(String email, String password) async {
+    final appareil = await _api.lireAppareil();
     final d = await _api.requete('POST', ApiConfig.connexion,
-        corps: {'email': email, 'password': password}, auth: false);
+        corps: {'email': email, 'password': password, 'appareil': ?appareil},
+        auth: false);
+    if (d['code_requis'] == true) {
+      return DefiConnexion(d['defi'], d['email'] ?? email, d['detail'] ?? '');
+    }
     await _api.sauverJetons(d['access'], d['refresh']);
-    return moi();
+    return null;
+  }
+
+  /// Deuxième étape : le code reçu par email.
+  Future<void> verifierCode(String defi, String code, bool seSouvenir) async {
+    final d = await _api.requete('POST', ApiConfig.connexionCode,
+        corps: {'defi': defi, 'code': code, 'se_souvenir': seSouvenir}, auth: false);
+    await _api.sauverJetons(d['access'], d['refresh']);
+    await _api.sauverAppareil(seSouvenir ? d['appareil'] : null);
+  }
+
+  Future<String> renvoyerCode(String defi) async {
+    final d = await _api.requete('POST', ApiConfig.renvoyerCode,
+        corps: {'defi': defi}, auth: false);
+    return d['detail'];
   }
 
   Future<UserModel> moi() async =>

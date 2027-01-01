@@ -52,8 +52,30 @@ class AuthProvider extends ChangeNotifier {
     }
   }
 
-  Future<void> connexion(String email, String mdp) =>
-      _executer(() => _service.connexion(email, mdp));
+  /// Renvoie le défi quand un code email est demandé (nouvel appareil), sinon null (connecté).
+  Future<DefiConnexion?> connexion(String email, String mdp) async {
+    enChargement = true;
+    notifyListeners();
+    try {
+      final defi = await _service.connexion(email, mdp);
+      if (defi == null) {
+        utilisateur = await _service.moi();
+        etat = EtatAuth.connecte;
+      }
+      return defi;
+    } finally {
+      enChargement = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> verifierCode(String defi, String code, bool seSouvenir) =>
+      _executer(() async {
+        await _service.verifierCode(defi, code, seSouvenir);
+        return _service.moi();
+      });
+
+  Future<String> renvoyerCode(String defi) => _service.renvoyerCode(defi);
 
   /// Inscription : le compte est créé mais reste à activer par email (pas de connexion).
   Future<void> inscription(String email, String mdp) async {

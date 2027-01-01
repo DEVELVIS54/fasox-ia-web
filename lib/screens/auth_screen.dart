@@ -5,6 +5,7 @@ import 'package:url_launcher/link.dart';
 import '../config/theme.dart';
 import '../providers/auth_provider.dart';
 import '../services/api_client.dart';
+import '../services/services.dart';
 import '../widgets/commun.dart';
 import 'splash.dart';
 
@@ -27,9 +28,14 @@ class _AuthScreenState extends State<AuthScreen> {
   /// La connexion a été refusée car l'email n'est pas encore confirmé.
   bool _nonVerifie = false;
   String? _info;
+  /// Mot de passe correct, nouvel appareil : on attend le code reçu par email.
+  DefiConnexion? _defi;
+  final _code = TextEditingController();
+  bool _seSouvenir = true;
 
   @override
   void dispose() {
+    _code.dispose();
     _email.dispose();
     _mdp.dispose();
     _mdp2.dispose();
@@ -52,7 +58,14 @@ class _AuthScreenState extends State<AuthScreen> {
         _mdp2.clear();
         setState(() => _aConfirmer = email);
       } else {
-        await auth.connexion(email, _mdp.text);
+        final defi = await auth.connexion(email, _mdp.text);
+        if (defi != null) {
+          _code.clear();
+          setState(() {
+            _defi = defi;
+            _info = defi.message;
+          });
+        }
       }
     } on ApiException catch (e) {
       setState(() {
@@ -74,6 +87,124 @@ class _AuthScreenState extends State<AuthScreen> {
     } on ApiException catch (e) {
       setState(() => _erreur = e.message);
     }
+  }
+
+  Future<void> _validerCode() async {
+    final code = _code.text.replaceAll(RegExp(r'\D'), '');
+    if (code.length != 6) {
+      setState(() => _erreur = 'Le code a 6 chiffres.');
+      return;
+    }
+    setState(() {
+      _erreur = null;
+      _info = null;
+    });
+    try {
+      await context.read<AuthProvider>().verifierCode(_defi!.defi, code, _seSouvenir);
+    } on ApiException catch (e) {
+      setState(() {
+        _erreur = e.message;
+        // Défi effacé (expiré ou trop d'essais) : il faut redonner le mot de passe.
+        if (e.message.contains('Reconnectez-vous')) _defi = null;
+      });
+    }
+  }
+
+  Future<void> _renvoyerCode() async {
+    try {
+      final msg = await context.read<AuthProvider>().renvoyerCode(_defi!.defi);
+      setState(() {
+        _erreur = null;
+        _info = msg;
+      });
+    } on ApiException catch (e) {
+      setState(() => _erreur = e.message);
+    }
+  }
+
+  /// Deuxième étape de la connexion : le code reçu par email.
+  Widget _panneauCode() {
+    final fx = Fx.of(context);
+    final chargement = context.watch<AuthProvider>().enChargement;
+    return Column(children: [
+      const Icon(Icons.verified_user_outlined, size: 64, color: AppColors.or),
+      const SizedBox(height: 24),
+      Text('Code de connexion',
+          textAlign: TextAlign.center,
+          style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: fx.texte)),
+      const SizedBox(height: 12),
+      Text.rich(
+        TextSpan(children: [
+          const TextSpan(text: 'Nous avons envoyé un code à 6 chiffres à '),
+          TextSpan(text: _defi!.email, style: TextStyle(fontWeight: FontWeight.bold, color: fx.texte)),
+          const TextSpan(text: '. Il est valable 10 minutes.'),
+        ]),
+        textAlign: TextAlign.center,
+        style: const TextStyle(color: Colors.grey, fontSize: 14, height: 1.5),
+      ),
+      const SizedBox(height: 8),
+      const Text('Pensez à regarder dans les courriers indésirables.',
+          textAlign: TextAlign.center, style: TextStyle(color: Colors.grey, fontSize: 13)),
+      const SizedBox(height: 24),
+      TextField(
+        controller: _code,
+        autofocus: true,
+        keyboardType: TextInputType.number,
+        autofillHints: const [AutofillHints.oneTimeCode],
+        maxLength: 7,
+        textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 24, letterSpacing: 8, color: fx.texte),
+        onSubmitted: (_) => _validerCode(),
+        decoration: const InputDecoration(labelText: 'Code reçu par email', counterText: ''),
+      ),
+      CheckboxListTile(
+        value: _seSouvenir,
+        onChanged: (v) => setState(() => _seSouvenir = v ?? true),
+        contentPadding: EdgeInsets.zero,
+        controlAffinity: ListTileControlAffinity.leading,
+        title: const Text('Se souvenir de cet appareil pendant 30 jours',
+            style: TextStyle(fontSize: 13)),
+        subtitle: const Text("À décocher sur un ordinateur partagé.",
+            style: TextStyle(fontSize: 12)),
+      ),
+      const SizedBox(height: 8),
+      if (_info != null) _messageInfo(),
+      if (_erreur != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 16),
+          child: Text(_erreur!,
+              textAlign: TextAlign.center,
+              style: const TextStyle(color: AppColors.rouge, fontSize: 13)),
+        ),
+      SizedBox(
+        width: double.infinity,
+        child: ElevatedButton(
+          onPressed: chargement ? null : _validerCode,
+          child: chargement
+              ? SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: fx.boutonTexte))
+              : const Text('VALIDER'),
+        ),
+      ),
+      const SizedBox(height: 12),
+      TextButton(
+        onPressed: chargement ? null : _renvoyerCode,
+        child: const Text("Je n'ai rien reçu : renvoyer le code"),
+      ),
+      TextButton(
+        onPressed: chargement
+            ? null
+            : () => setState(() {
+                  _defi = null;
+                  _erreur = null;
+                  _info = null;
+                }),
+        style: TextButton.styleFrom(foregroundColor: Colors.grey),
+        child: const Text('Retour'),
+      ),
+    ]);
   }
 
   void _basculer() => setState(() {
@@ -190,6 +321,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
   Widget _formulaire() {
     if (_aConfirmer != null) return _panneauConfirmation();
+    if (_defi != null) return _panneauCode();
     final fx = Fx.of(context);
     final chargement = context.watch<AuthProvider>().enChargement;
     Widget champMdp(TextEditingController c, String label, List<String> hints,
