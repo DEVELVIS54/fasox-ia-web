@@ -11,6 +11,8 @@ class ApiConfig {
   // Auth
   static const String inscription = '$baseUrl/auth/inscription/';
   static const String connexion = '$baseUrl/auth/connexion/';
+  static const String connexionCode = '$baseUrl/auth/connexion/code/';
+  static const String renvoyerCode = '$baseUrl/auth/connexion/code/renvoyer/';
   static const String refresh = '$baseUrl/auth/refresh/';
   static const String me = '$baseUrl/auth/me/';
   static const String changePassword = '$baseUrl/auth/change-password/';
